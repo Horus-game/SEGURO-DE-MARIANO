@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Seguimiento de Pagos</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#f0f2f5;min-height:100vh;padding-bottom:30px}
+
+.topbar{background:#1a3a5c;color:white;padding:14px 20px;text-align:center}
+.topbar h1{font-size:17px;font-weight:700;letter-spacing:.03em}
+.ultimo{text-align:center;font-size:11px;color:#888;padding:6px;background:#e8e8e8}
+
+.resumen{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:16px;max-width:500px;margin:0 auto}
+.stat{background:white;border-radius:10px;padding:14px;text-align:center;border-top:3px solid #e0e0e0}
+.stat.pagados{border-top-color:#2e7d32}
+.stat.pendientes{border-top-color:#c62828}
+.stat.total{border-top-color:#1a3a5c}
+.stat-val{font-size:28px;font-weight:700;color:#1a3a5c}
+.stat.pagados .stat-val{color:#2e7d32}
+.stat.pendientes .stat-val{color:#c62828}
+.stat-lbl{font-size:10px;color:#888;margin-top:4px;text-transform:uppercase;letter-spacing:.06em}
+
+.progress-wrap{padding:0 16px 16px;max-width:500px;margin:0 auto}
+.progress-bar-bg{background:#e0e0e0;border-radius:10px;height:12px;overflow:hidden}
+.progress-bar-fill{background:linear-gradient(90deg,#2e7d32,#66bb6a);height:100%;border-radius:10px;transition:width .8s ease}
+.progress-lbl{text-align:center;font-size:12px;color:#555;margin-top:6px;font-weight:600}
+
+.lista{max-width:500px;margin:0 auto;padding:0 16px;display:flex;flex-direction:column;gap:8px}
+
+.mes-card{background:white;border-radius:10px;padding:14px 16px;display:flex;align-items:center;gap:14px;border:1px solid #e0e0e0;box-shadow:0 1px 3px rgba(0,0,0,0.06)}
+.mes-card.pagado{border-left:4px solid #2e7d32;background:#f9fff9}
+.mes-card.nopago{border-left:4px solid #c62828;background:#fff9f9}
+
+.mes-num{font-size:11px;font-weight:700;color:#bbb;min-width:20px;text-align:center}
+.mes-nombre{font-size:15px;font-weight:600;color:#1a2233;flex:1}
+.mes-card.pagado .mes-nombre{color:#1b5e20}
+.mes-card.nopago .mes-nombre{color:#b71c1c}
+
+.estado-badge{font-size:11px;font-weight:700;padding:5px 12px;border-radius:20px;white-space:nowrap}
+.badge-pagado{background:#e8f5e9;color:#2e7d32;border:1px solid #a5d6a7}
+.badge-nopago{background:#ffebee;color:#c62828;border:1px solid #ef9a9a}
+
+.check-icon{font-size:20px;flex-shrink:0}
+
+.refresh-btn{display:block;margin:20px auto 0;background:#1a3a5c;border:none;border-radius:8px;color:white;padding:10px 24px;cursor:pointer;font-size:13px;font-family:inherit;font-weight:600}
+.refresh-btn:active{transform:scale(0.97)}
+
+.loading{text-align:center;padding:40px;color:#9ca3af;font-size:14px}
+.error{text-align:center;padding:30px;color:#c62828;font-size:14px}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1 id="titulo">Cargando...</h1>
+</div>
+<div class="ultimo" id="ultimo">Cargando...</div>
+
+<div class="resumen">
+  <div class="stat pagados">
+    <div class="stat-val" id="s-pag">—</div>
+    <div class="stat-lbl">Pagados</div>
+  </div>
+  <div class="stat pendientes">
+    <div class="stat-val" id="s-nop">—</div>
+    <div class="stat-lbl">Pendientes</div>
+  </div>
+  <div class="stat total">
+    <div class="stat-val" id="s-tot">—</div>
+    <div class="stat-lbl">Total</div>
+  </div>
+</div>
+
+<div class="progress-wrap">
+  <div class="progress-bar-bg">
+    <div class="progress-bar-fill" id="prog-fill" style="width:0%"></div>
+  </div>
+  <div class="progress-lbl" id="prog-lbl"></div>
+</div>
+
+<div class="lista" id="lista"><div class="loading">Cargando datos...</div></div>
+
+<button class="refresh-btn" onclick="cargar()">↻ Actualizar</button>
+
+<script>
+var API = 'https://script.google.com/macros/s/AKfycbwhN9__yMrd-yluVH7gzU4AN4_oN1rswwUcQ0-t-FlGEF4Ck2w7wC09qthk3H7P5kI3/exec';
+
+window.handleData = function(d){
+  var titulo = d.titulo || 'Seguimiento de Pagos';
+  var meses = d.meses || [];
+
+  document.getElementById('titulo').textContent = titulo;
+
+  var pagados = meses.filter(function(m){ return m.pagado; }).length;
+  var nopago = meses.length - pagados;
+  var pct = meses.length ? Math.round(pagados/meses.length*100) : 0;
+
+  document.getElementById('s-pag').textContent = pagados;
+  document.getElementById('s-nop').textContent = nopago;
+  document.getElementById('s-tot').textContent = meses.length;
+  document.getElementById('prog-fill').style.width = pct + '%';
+  document.getElementById('prog-lbl').textContent = pct + '% abonado';
+
+  document.getElementById('lista').innerHTML = meses.map(function(m, i){
+    var cls = m.pagado ? 'pagado' : 'nopago';
+    var icon = m.pagado ? '✅' : '❌';
+    var badgeCls = m.pagado ? 'badge-pagado' : 'badge-nopago';
+    var estado = m.estado || (m.pagado ? 'PAGADO' : 'NO PAGO');
+    return '<div class="mes-card '+cls+'">'
+      + '<div class="mes-num">'+(i+1)+'</div>'
+      + '<div class="mes-nombre">'+esc(m.mes)+'</div>'
+      + '<span class="estado-badge '+badgeCls+'">'+esc(estado)+'</span>'
+      + '<span class="check-icon">'+icon+'</span>'
+      + '</div>';
+  }).join('');
+
+  document.getElementById('ultimo').textContent = 'Última actualización: ' + new Date().toLocaleTimeString('es-AR');
+};
+
+function cargar(){
+  document.getElementById('ultimo').textContent = 'Actualizando...';
+  var old = document.getElementById('jsonp-script');
+  if(old) old.parentNode.removeChild(old);
+  var s = document.createElement('script');
+  s.id = 'jsonp-script';
+  s.src = API + '?callback=handleData&_=' + Date.now();
+  s.onerror = function(){
+    document.getElementById('ultimo').textContent = 'Error de conexión';
+    document.getElementById('lista').innerHTML = '<div class="error">Error al cargar datos</div>';
+  };
+  document.head.appendChild(s);
+}
+
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+cargar();
+</script>
+</body>
+</html>
